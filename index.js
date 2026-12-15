@@ -5,7 +5,7 @@ const manager = require('./lib/manager');
 const ui = require('./lib/ui');
 const PRESETS = require('./lib/presets');
 const { DEFAULT_CFG } = require('./lib/rpc');
-const { enc } = require('./lib/crypto');
+const { enc, dec } = require('./lib/crypto');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const PREFIX = process.env.PREFIX || '>';
@@ -36,6 +36,7 @@ const client = new Client({
 const COMMANDS = [
   ['rpc', 'Open the RPC control center'],
   ['link', 'Link your Discord token'],
+  ['status', 'Check your token and gateway status'],
   ['presets', 'Browse the presets library'],
   ['custom', 'Open the custom RPC studio'],
   ['profiles', 'Manage saved profiles'],
@@ -77,6 +78,7 @@ async function guard(i) {
   return false;
 }
 
+const botInfo = () => ({ name: client.user.username, avatar: client.user.displayAvatarURL({ size: 256 }) });
 const clean = (s, n = 128) => String(s || '').trim().slice(0, n);
 const okUrl = s => (/^https?:\/\/\S+$/i.test(s || '') ? s.trim() : '');
 
@@ -90,7 +92,15 @@ async function runCommand(cmd, uid) {
     case 'start': await manager.start(uid); return dash(uid);
     case 'stop': await manager.stopUser(uid); return dash(uid);
     case 'unlink': await manager.unlink(uid); return dash(uid);
-    case 'help': return ui.help(uid, PREFIX);
+    case 'status': {
+      const user = await store.get(uid);
+      let me;
+      if (user && user.tokenEnc && !user.invalid) {
+        try { me = await verify(dec(user.tokenEnc)); } catch { me = null; }
+      }
+      return ui.statusPanel({ uid, user, gw: manager.get(uid), me });
+    }
+    case 'help': return ui.help(uid, PREFIX, botInfo());
     default: return null;
   }
 }
@@ -168,6 +178,7 @@ async function onSelect(i) {
   const uid = i.user.id;
   const [a, b, c] = i.customId.split(':');
 
+  if (a === 'help' && b === 'cat') return i.update(ui.help(uid, PREFIX, botInfo(), i.values[0]));
   if (a === 'presets' && b === 'cat') return i.update(ui.presets(uid, i.values[0]));
 
   if (a === 'presets' && b === 'pick') {
