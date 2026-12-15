@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: custom-rpc-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: BOT_TOKEN
+        sync: false
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: DEFAULT_APP_ID
+        sync: false
+      - key: ALLOWED_USER_IDS
+        sync: false
+      - key: PREFIX
+        value: ">"
