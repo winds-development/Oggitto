@@ -175,7 +175,7 @@ async function onSelect(i) {
     if (!p) return i.reply({ content: 'Preset not found.', flags: EPHEMERAL });
     await i.deferUpdate();
     const u = await getUser(uid);
-    u.cfg = { ...DEFAULT_CFG, status: u.cfg.status, device: u.cfg.device, type: p.type, name: p.name, details: p.details, state: p.state, url: p.url || '', timer: 'elapsed' };
+    u.cfg = { ...DEFAULT_CFG, status: u.cfg.status, device: u.cfg.device, type: p.type, name: p.name, details: p.details, state: p.state, url: p.url || '', domain: p.domain || '', timer: 'elapsed' };
     u.slot = null;
     await store.set(u);
     if (u.tokenEnc) await manager.apply(uid);
@@ -229,7 +229,8 @@ async function onModal(i) {
     case 'modal:basic': {
       const type = clean(f('type'), 20).toLowerCase();
       u.cfg.type = ['playing', 'streaming', 'listening', 'watching', 'competing', 'custom'].includes(type) ? type : 'playing';
-      u.cfg.name = clean(f('name')); u.cfg.details = clean(f('details')); u.cfg.state = clean(f('state'));
+      const newName = clean(f('name')); if (newName !== u.cfg.name) u.cfg.domain = '';
+      u.cfg.name = newName; u.cfg.details = clean(f('details')); u.cfg.state = clean(f('state'));
       u.cfg.url = okUrl(f('url'));
       u.slot = null;
       break;
@@ -279,7 +280,8 @@ async function onModal(i) {
 // ---------- boot ----------
 client.once(Events.ClientReady, async c => {
   console.log(`Logged in as ${c.user.tag}`);
-  c.user.setActivity(`${PREFIX}rpc`, { type: ActivityType.Listening });
+  c.user.setPresence({ status: 'dnd', activities: [{ name: `${PREFIX}rpc`, type: ActivityType.Watching }] });
+  if (!process.env.DEFAULT_APP_ID) process.env.DEFAULT_APP_ID = c.application.id;
   try { await c.application.commands.set(COMMANDS); console.log('Slash commands registered.'); }
   catch (e) { console.error('Command registration failed:', e.message); }
   const all = await store.all();
