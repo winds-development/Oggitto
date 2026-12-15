@@ -26,6 +26,8 @@ MONGO_URI          optional   alternative to Upstash (MongoDB Atlas). Upstash is
 DEFAULT_APP_ID     optional   an Application ID from your own developer portal app. Used for artwork and buttons when the user does not enter one
 ALLOWED_USER_IDS   optional   comma separated user IDs allowed to link. Empty means anyone
 PREFIX             optional   defaults to >
+SUPPORT_URL        optional   support link on the help message, defaults to https://dc.gg/winds.dev
+HOME_EMOJI         optional   emoji beside MAIN FEATURES in help, defaults to <:kuro_shy:1582463158310670436>
 BULLET_EMOJI       optional   custom emoji used for bullet points, defaults to <:deeporangebullet:1582370678965796978>
 NODE_VERSION       optional   set to 20 on Render
 

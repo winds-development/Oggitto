@@ -78,7 +78,10 @@ async function guard(i) {
   return false;
 }
 
-const botInfo = () => ({ name: client.user.username, avatar: client.user.displayAvatarURL({ size: 256 }) });
+const botInfo = () => ({
+  name: client.user.username,
+  users: client.guilds.cache.reduce((a, g) => a + (g.memberCount || 0), 0),
+});
 const clean = (s, n = 128) => String(s || '').trim().slice(0, n);
 const okUrl = s => (/^https?:\/\/\S+$/i.test(s || '') ? s.trim() : '');
 
@@ -119,6 +122,10 @@ client.on(Events.MessageCreate, async m => {
 client.on(Events.InteractionCreate, async i => {
   try {
     if (i.isChatInputCommand()) {
+      if (i.commandName === 'help') {
+        const p = ui.help(i.user.id, PREFIX, botInfo());
+        return await i.reply({ ...p, flags: p.flags | EPHEMERAL });
+      }
       await i.deferReply({ flags: EPHEMERAL });
       const payload = await runCommand(i.commandName, i.user.id);
       return await i.editReply(payload || { content: 'Unknown command.' });
@@ -174,11 +181,16 @@ async function onButton(i) {
 }
 
 async function onSelect(i) {
+  if (i.customId.startsWith('help:')) {
+    await i.reply({ embeds: [ui.helpCommand(PREFIX, i.customId.split(':')[1], i.values[0])], flags: EPHEMERAL });
+    // reset the dropdown so the same command can be picked again
+    i.message.edit(ui.help(i.user.id, PREFIX, botInfo())).catch(() => {});
+    return;
+  }
   if (!(await guard(i))) return;
   const uid = i.user.id;
   const [a, b, c] = i.customId.split(':');
 
-  if (a === 'help' && b === 'cat') return i.update(ui.help(uid, PREFIX, botInfo(), i.values[0]));
   if (a === 'presets' && b === 'cat') return i.update(ui.presets(uid, i.values[0]));
 
   if (a === 'presets' && b === 'pick') {
