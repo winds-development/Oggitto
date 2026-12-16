@@ -236,9 +236,19 @@ async function onSelect(i) {
     const key = i.values[0];
     const res = await badges.setHouse(dec(u.tokenEnc), key);
     const names = { bravery: 'House of Bravery', brilliance: 'House of Brilliance', balance: 'House of Balance' };
-    const note = res.ok
-      ? (key === 'leave' ? 'You left HypeSquad. The badge is removed from your profile.' : `${names[key]} equipped. Refresh your profile to see the badge.`)
-      : res.error;
+    let note;
+    if (!res.ok) note = res.error;
+    else if (key === 'leave') {
+      note = res.verified === false
+        ? 'Discord accepted the request but a house is still set. Try again in a minute.'
+        : 'You left HypeSquad. The badge is removed from your profile.';
+    } else if (res.verified === true) {
+      note = `${names[key]} is now set on your account (confirmed). Fully close and reopen Discord to see the badge.`;
+    } else if (res.verified === false) {
+      note = 'Discord accepted the request but your account does not show the house yet. Wait a minute and try again.';
+    } else {
+      note = `${names[key]} request accepted. Fully close and reopen Discord to see the badge.`;
+    }
     return i.editReply(ui.hypePanel(uid, note));
   }
 
