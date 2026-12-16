@@ -6,11 +6,17 @@ const ui = require('./lib/ui');
 const PRESETS = require('./lib/presets');
 const { DEFAULT_CFG } = require('./lib/rpc');
 const { enc, dec } = require('./lib/crypto');
+const badges = require('./lib/badges');
+const { createAccess } = require('./lib/access');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const PREFIX = process.env.PREFIX || '>';
 const ALLOWED = (process.env.ALLOWED_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const EPHEMERAL = 64;
+const GUILD_ID = process.env.ALLOWED_GUILD_ID || '1460938919259672702';
+const ROLE_ID = process.env.ALLOWED_ROLE_ID || '1582659153233707078';
+const hypeCd = new Map();
+const KNOWN = new Set(['rpc', 'panel', 'dashboard', 'link', 'status', 'presets', 'custom', 'studio', 'profiles', 'start', 'stop', 'unlink', 'help', 'badge', 'badges']);
 
 if (!BOT_TOKEN) { console.error('BOT_TOKEN is missing'); process.exit(1); }
 if (!process.env.ENCRYPTION_KEY) { console.error('ENCRYPTION_KEY is missing'); process.exit(1); }
@@ -33,6 +39,8 @@ const client = new Client({
   partials: [Partials.Channel],
 });
 
+const hasAccess = createAccess(client, GUILD_ID, ROLE_ID);
+
 const COMMANDS = [
   ['rpc', 'Open the RPC control center'],
   ['link', 'Link your Discord token'],
@@ -40,6 +48,7 @@ const COMMANDS = [
   ['presets', 'Browse the presets library'],
   ['custom', 'Open the custom RPC studio'],
   ['profiles', 'Manage saved profiles'],
+  ['badge', 'Open the badge control center'],
   ['start', 'Start broadcasting'],
   ['stop', 'Stop broadcasting'],
   ['unlink', 'Unlink and delete your token'],
@@ -95,6 +104,7 @@ async function runCommand(cmd, uid) {
     case 'start': await manager.start(uid); return dash(uid);
     case 'stop': await manager.stopUser(uid); return dash(uid);
     case 'unlink': await manager.unlink(uid); return dash(uid);
+    case 'badge': case 'badges': return ui.badgePanel(uid);
     case 'status': {
       const user = await store.get(uid);
       let me;
@@ -112,7 +122,11 @@ async function runCommand(cmd, uid) {
 client.on(Events.MessageCreate, async m => {
   if (m.author.bot || !m.content.startsWith(PREFIX)) return;
   const cmd = m.content.slice(PREFIX.length).trim().split(/\s+/)[0].toLowerCase();
+  if (!KNOWN.has(cmd)) return;
   try {
+    if (!(await hasAccess(m.author.id))) {
+      return await m.reply({ ...ui.denied(), allowedMentions: { repliedUser: false } });
+    }
     const payload = await runCommand(cmd, m.author.id);
     if (payload) await m.reply({ ...payload, allowedMentions: { repliedUser: false } });
   } catch (e) { console.error('Prefix error:', e.message); }
@@ -121,6 +135,10 @@ client.on(Events.MessageCreate, async m => {
 // ---------- interactions ----------
 client.on(Events.InteractionCreate, async i => {
   try {
+    const gated = i.isChatInputCommand() || i.isButton() || i.isStringSelectMenu() || i.isModalSubmit();
+    if (gated && !(await hasAccess(i.user.id))) {
+      return await i.reply({ ...ui.denied(), flags: EPHEMERAL });
+    }
     if (i.isChatInputCommand()) {
       if (i.commandName === 'help') {
         const p = ui.help(i.user.id, PREFIX, botInfo());
@@ -147,6 +165,18 @@ async function onButton(i) {
   const uid = i.user.id;
   switch (i.customId) {
     case 'rpc:home': case 'rpc:refresh': return i.update(await dash(uid));
+    case 'rpc:badge': case 'badge:home': return i.update(ui.badgePanel(uid));
+    case 'badge:hype': return i.update(ui.hypePanel(uid));
+    case 'badge:mine': {
+      await i.deferUpdate();
+      const u = await getUser(uid);
+      if (!u.tokenEnc || u.invalid) {
+        await i.followUp({ content: 'Link your token first using Link Token on the dashboard.', flags: EPHEMERAL });
+        return;
+      }
+      const list = await badges.profileBadges(dec(u.tokenEnc), uid);
+      return i.editReply(ui.myBadges(uid, list));
+    }
     case 'rpc:link': return i.showModal(ui.linkModal());
     case 'rpc:help': return i.reply({ embeds: [ui.tokenHelp()], flags: EPHEMERAL });
     case 'rpc:presets': return i.update(ui.presets(uid, null));
@@ -190,6 +220,27 @@ async function onSelect(i) {
   if (!(await guard(i))) return;
   const uid = i.user.id;
   const [a, b, c] = i.customId.split(':');
+
+  if (a === 'badge' && b === 'house') {
+    await i.deferUpdate();
+    const u = await getUser(uid);
+    if (!u.tokenEnc || u.invalid) {
+      await i.followUp({ content: 'Link your token first using Link Token on the dashboard.', flags: EPHEMERAL });
+      return;
+    }
+    if (Date.now() - (hypeCd.get(uid) || 0) < 8000) {
+      await i.followUp({ content: 'Please wait a few seconds before changing the house again.', flags: EPHEMERAL });
+      return;
+    }
+    hypeCd.set(uid, Date.now());
+    const key = i.values[0];
+    const res = await badges.setHouse(dec(u.tokenEnc), key);
+    const names = { bravery: 'House of Bravery', brilliance: 'House of Brilliance', balance: 'House of Balance' };
+    const note = res.ok
+      ? (key === 'leave' ? 'You left HypeSquad. The badge is removed from your profile.' : `${names[key]} equipped. Refresh your profile to see the badge.`)
+      : res.error;
+    return i.editReply(ui.hypePanel(uid, note));
+  }
 
   if (a === 'presets' && b === 'cat') return i.update(ui.presets(uid, i.values[0]));
 
@@ -310,12 +361,19 @@ client.once(Events.ClientReady, async c => {
   const all = await store.all();
   let n = 0;
   for (const u of all) {
-    if (u.tokenEnc && u.active && !u.invalid) {
+    if (u.tokenEnc && u.active && !u.invalid && (await hasAccess(u._id, true))) {
       setTimeout(() => manager.start(u._id, { wait: false }).catch(() => {}), n * 1500);
       n++;
     }
   }
   console.log(`Resuming ${n} linked account(s).`);
+
+  // stop broadcasting for anyone who left the server or lost the role
+  setInterval(async () => {
+    for (const id of manager.activeIds()) {
+      try { if (!(await hasAccess(id, true))) await manager.stopUser(id); } catch {}
+    }
+  }, 10 * 60 * 1000);
 });
 
 (async () => {

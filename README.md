@@ -3,7 +3,7 @@
 Discord bot that lets each user link their own account and broadcast custom Rich Presence from a control panel. Prefix commands (default ">") and slash commands both work.
 
 ## Commands
-rpc, link, status, presets, custom, profiles, start, stop, unlink, help
+rpc, link, status, badge, presets, custom, profiles, start, stop, unlink, help
 Example: >rpc or /rpc
 
 ## Discord Developer Portal
@@ -25,6 +25,8 @@ UPSTASH_REDIS_REST_TOKEN  recommended  from the same section. Without a database
 MONGO_URI          optional   alternative to Upstash (MongoDB Atlas). Upstash is used first if both are set
 DEFAULT_APP_ID     optional   an Application ID from your own developer portal app. Used for artwork and buttons when the user does not enter one
 ALLOWED_USER_IDS   optional   comma separated user IDs allowed to link. Empty means anyone
+ALLOWED_GUILD_ID   optional   only members of this server can use the bot (default is already set)
+ALLOWED_ROLE_ID    optional   and they must hold this role (default is already set). The bot must be added to that server.
 PREFIX             optional   defaults to >
 SUPPORT_URL        optional   support link on the help message, defaults to https://dc.gg/winds.dev
 HOME_EMOJI         optional   emoji beside MAIN FEATURES in help, defaults to <:kuro_shy:1582463158310670436>
