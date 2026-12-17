@@ -7,6 +7,7 @@ const PRESETS = require('./lib/presets');
 const { DEFAULT_CFG } = require('./lib/rpc');
 const { enc, dec } = require('./lib/crypto');
 const badges = require('./lib/badges');
+const quests = require('./lib/quests');
 const { createAccess } = require('./lib/access');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
@@ -16,7 +17,7 @@ const EPHEMERAL = 64;
 const GUILD_ID = process.env.ALLOWED_GUILD_ID || '1460938919259672702';
 const ROLE_ID = process.env.ALLOWED_ROLE_ID || '1582659153233707078';
 const hypeCd = new Map();
-const KNOWN = new Set(['rpc', 'panel', 'dashboard', 'link', 'status', 'presets', 'custom', 'studio', 'profiles', 'start', 'stop', 'unlink', 'help', 'badge', 'badges']);
+const KNOWN = new Set(['rpc', 'panel', 'dashboard', 'link', 'status', 'presets', 'custom', 'studio', 'profiles', 'start', 'stop', 'unlink', 'help', 'badge', 'badges', 'quests', 'quest']);
 
 if (!BOT_TOKEN) { console.error('BOT_TOKEN is missing'); process.exit(1); }
 if (!process.env.ENCRYPTION_KEY) { console.error('ENCRYPTION_KEY is missing'); process.exit(1); }
@@ -49,6 +50,7 @@ const COMMANDS = [
   ['custom', 'Open the custom RPC studio'],
   ['profiles', 'Manage saved profiles'],
   ['badge', 'Open the badge control center'],
+  ['quests', 'See the quests available on your account'],
   ['start', 'Start broadcasting'],
   ['stop', 'Stop broadcasting'],
   ['unlink', 'Unlink and delete your token'],
@@ -94,6 +96,12 @@ const botInfo = () => ({
 const clean = (s, n = 128) => String(s || '').trim().slice(0, n);
 const okUrl = s => (/^https?:\/\/\S+$/i.test(s || '') ? s.trim() : '');
 
+async function questsPayload(uid) {
+  const u = await store.get(uid);
+  if (!u || !u.tokenEnc || u.invalid) return ui.questsPanel(uid, { notLinked: true });
+  return ui.questsPanel(uid, await quests.listQuests(dec(u.tokenEnc)));
+}
+
 async function runCommand(cmd, uid) {
   switch (cmd) {
     case 'rpc': case 'panel': case 'dashboard': return dash(uid);
@@ -105,6 +113,7 @@ async function runCommand(cmd, uid) {
     case 'stop': await manager.stopUser(uid); return dash(uid);
     case 'unlink': await manager.unlink(uid); return dash(uid);
     case 'badge': case 'badges': return ui.badgePanel(uid);
+    case 'quests': case 'quest': return questsPayload(uid);
     case 'status': {
       const user = await store.get(uid);
       let me;
@@ -166,6 +175,7 @@ async function onButton(i) {
   switch (i.customId) {
     case 'rpc:home': case 'rpc:refresh': return i.update(await dash(uid));
     case 'rpc:badge': case 'badge:home': return i.update(ui.badgePanel(uid));
+    case 'quests:refresh': await i.deferUpdate(); return i.editReply(await questsPayload(uid));
     case 'badge:hype': return i.update(ui.hypePanel(uid));
     case 'badge:mine': {
       await i.deferUpdate();

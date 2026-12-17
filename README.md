@@ -3,7 +3,7 @@
 Discord bot that lets each user link their own account and broadcast custom Rich Presence from a control panel. Prefix commands (default ">") and slash commands both work.
 
 ## Commands
-rpc, link, status, badge, presets, custom, profiles, start, stop, unlink, help
+rpc, link, status, badge, quests, presets, custom, profiles, start, stop, unlink, help
 Example: >rpc or /rpc
 
 ## Discord Developer Portal
